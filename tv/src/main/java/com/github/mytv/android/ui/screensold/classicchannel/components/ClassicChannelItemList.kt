@@ -88,7 +88,7 @@ import kotlin.math.max
 @Composable
 fun ClassicChannelItemList(
     modifier: Modifier = Modifier,
-    shape: Shape = LocalDynamicCinemaTokens.current.shapes.pill,
+    shape: Shape = LocalDynamicCinemaTokens.current.shapes.tag,
     channelGroupProvider: () -> ChannelGroup = { ChannelGroup() },
     channelSourceProvider: () -> IptvSource? = { null },
     channelListProvider: () -> ChannelList = { ChannelList() },
@@ -321,7 +321,7 @@ private class ClassicChannelAnchorBringIntoViewSpec(
 @Composable
 private fun ClassicChannelItem(
     modifier: Modifier = Modifier,
-    shape: Shape = LocalDynamicCinemaTokens.current.shapes.pill,
+    shape: Shape = LocalDynamicCinemaTokens.current.shapes.tag,
     channelProvider: () -> Channel = { Channel() },
     onChannelSelected: () -> Unit = {},
     onChannelFavoriteToggle: () -> Unit = {},
