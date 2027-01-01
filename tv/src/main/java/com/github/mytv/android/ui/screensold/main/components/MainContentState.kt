@@ -40,7 +40,6 @@ import com.github.mytv.core.data.entities.epg.EpgList.Companion.match
 import com.github.mytv.core.data.entities.epg.EpgList.Companion.recentProgramme
 import com.github.mytv.core.data.managers.VirtualEpgProgrammeManager
 import com.github.mytv.core.data.utils.ChannelUtil
-import com.github.mytv.core.data.utils.Constants
 import com.github.mytv.core.data.utils.Globals
 import com.github.mytv.core.data.utils.Loggable
 import com.github.mytv.core.util.utils.urlHost
@@ -137,6 +136,7 @@ class MainContentState(
 
         /** 换台黑屏的最长保持时间：新画面迟迟不就绪时也要揭开，避免一直黑着 */
         private const val CHANNEL_CHANGE_BLACK_SCREEN_TIMEOUT_MS = 10_000L
+        private const val CHANNEL_BANNER_DURATION_MS = 5_000L
     }
 
     private var _currentChannel by mutableStateOf(Channel())
@@ -288,6 +288,8 @@ class MainContentState(
     private val bannerGate = object : com.github.mytv.android.BannerGate() {
         override fun publish(ready: Boolean) {
             bannerReady = ready
+            // 从信息条显示时重新计时，不扣除等待音视频参数的时间。
+            if (ready && _isTempChannelScreenVisible) scheduleTempChannelScreenHide()
         }
     }
 
@@ -563,7 +565,7 @@ class MainContentState(
         _tempChannelScreenHideJob = coroutineScope.launch {
             val name = _currentChannel.name
             val lineIdx = _currentChannelLineIdx
-            delay(Constants.UI_TEMP_CHANNEL_SCREEN_SHOW_DURATION)
+            delay(CHANNEL_BANNER_DURATION_MS)
             if (name == _currentChannel.name && lineIdx == _currentChannelLineIdx) {
                 _isTempChannelScreenVisible = false
             }
