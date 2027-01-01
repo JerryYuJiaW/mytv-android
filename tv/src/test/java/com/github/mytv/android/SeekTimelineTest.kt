@@ -24,9 +24,43 @@ class SeekTimelineTest {
         val s = live()
         s.signal(false, false, 0)
         for (t in 50L..1950L step 50) s.signal(false, true, t)
-        assertEquals(75000L, s.origin - s.target)
+        assertEquals(95000L, s.origin - s.target)
         assertEquals(2450L, s.dueAt)
-        assertEquals("−01:15", s.offset())
+        assertEquals("−01:35", s.offset())
+    }
+
+    @Test fun heldKeysRampByTimeAndStopAtThirtySecondsInBothDirections() {
+        for (forward in listOf(false, true)) {
+            val s = SeekTimeline(0, 1800000, 900000, SeekTimeline.REPLAY)
+            val sign = if (forward) 1 else -1
+            for (i in 0..12) {
+                val previous = s.target
+                s.signal(forward, i > 0, 100000L + i * 400L)
+                assertEquals(sign * minOf(30000L, 15000L + i * 2000L), s.target - previous)
+            }
+        }
+    }
+
+    @Test fun irregularRepeatsUseElapsedMilliseconds() {
+        val s = live()
+        s.signal(false, false, 500)
+        s.signal(false, true, 799)
+        s.signal(false, true, 935)
+        assertEquals(15000L + 17175L, s.origin - s.target)
+    }
+
+    @Test fun newPressOrReversalResetsSpeedWithinOnePendingSeek() {
+        val s = live()
+        s.signal(false, false, 0)
+        for (i in 1..9) s.signal(false, true, i * 400L)
+        val atSpeed = s.target
+        s.signal(false, false, 3700)
+        assertEquals(atSpeed - 15000L, s.target)
+        s.signal(false, true, 4100)
+        assertEquals(atSpeed - 32000L, s.target)
+        s.signal(true, true, 4150)
+        assertEquals(atSpeed - 17000L, s.target)
+        assertEquals(4650L, s.dueAt)
     }
 
     @Test fun returningToOriginCancelsReload() {

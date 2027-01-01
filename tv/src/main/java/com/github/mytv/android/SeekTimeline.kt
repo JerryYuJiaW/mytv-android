@@ -17,7 +17,9 @@ internal class SeekTimeline(
         const val MEDIA = 0
         const val REPLAY = 1
         const val LIVE = 2
-        const val STEP = 15_000L
+        private const val MIN_STEP = 15_000L
+        private const val MAX_STEP = 30_000L
+        private const val RAMP_MS = 3_000L
         const val REPEAT_MS = 400L
         const val SETTLE_MS = 500L
     }
@@ -29,16 +31,23 @@ internal class SeekTimeline(
     var dueAt = 0L
         private set
     private var lastStep = -REPEAT_MS
+    private var holdStart = 0L
     private var direction = 0
 
     // Repeats that do not move the cursor still postpone the single stream reload.
     fun signal(forward: Boolean, repeat: Boolean, uptime: Long) {
         dueAt = uptime + SETTLE_MS
         val sign = if (forward) 1 else -1
-        if (repeat && direction == sign && uptime - lastStep < REPEAT_MS) return
+        // Each new press starts slowly, even if it joins a pending seek.
+        // Ramp by elapsed time so the remote's repeat frequency doesn't set the speed.
+        if (!repeat || direction != sign) {
+            holdStart = uptime
+        } else if (uptime - lastStep < REPEAT_MS) return
         lastStep = uptime
         direction = sign
-        val next = (target + sign * STEP).coerceIn(start, playableEnd)
+        val held = (uptime - holdStart).coerceIn(0L, RAMP_MS)
+        val step = MIN_STEP + (MAX_STEP - MIN_STEP) * held / RAMP_MS
+        val next = (target + sign * step).coerceIn(start, playableEnd)
         target = when {
             mode == LIVE && forward && playableEnd - next < 10_000L -> playableEnd
             // Finite replay URLs require at least a minute of playable material.
