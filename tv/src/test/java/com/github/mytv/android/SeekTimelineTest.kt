@@ -66,19 +66,19 @@ class SeekTimelineTest {
         val s = live()
         s.signal(false, false, 0)
         for (t in 50L..1950L step 50) s.signal(false, true, t)
-        assertEquals(95000L, s.origin - s.target)
+        assertEquals(135000L, s.origin - s.target)
         assertEquals(2450L, s.dueAt)
-        assertEquals("−01:35", s.offset())
+        assertEquals("−02:15", s.offset())
     }
 
-    @Test fun heldKeysRampByTimeAndStopAtThirtySecondsInBothDirections() {
+    @Test fun heldKeysRampByTimeAndStopAtSixtySecondsInBothDirections() {
         for (forward in listOf(false, true)) {
             val s = SeekTimeline(0, 1800000, 900000, SeekTimeline.REPLAY)
             val sign = if (forward) 1 else -1
             for (i in 0..12) {
                 val previous = s.target
                 s.signal(forward, i > 0, 100000L + i * 400L)
-                assertEquals(sign * minOf(30000L, 15000L + i * 2000L), s.target - previous)
+                assertEquals(sign * minOf(60000L, 15000L + i * 6000L), s.target - previous)
             }
         }
     }
@@ -88,7 +88,7 @@ class SeekTimelineTest {
         s.signal(false, false, 500)
         s.signal(false, true, 799)
         s.signal(false, true, 935)
-        assertEquals(15000L + 17175L, s.origin - s.target)
+        assertEquals(15000L + 21525L, s.origin - s.target)
     }
 
     @Test fun newPressOrReversalResetsSpeedWithinOnePendingSeek() {
@@ -99,10 +99,18 @@ class SeekTimelineTest {
         s.signal(false, false, 3700)
         assertEquals(atSpeed - 15000L, s.target)
         s.signal(false, true, 4100)
-        assertEquals(atSpeed - 32000L, s.target)
+        assertEquals(atSpeed - 36000L, s.target)
         s.signal(true, true, 4150)
-        assertEquals(atSpeed - 17000L, s.target)
+        assertEquals(atSpeed - 21000L, s.target)
         assertEquals(4650L, s.dueAt)
+    }
+
+    @Test fun maximumStepStaysInsideTheProgrammeAndTheLivePoint() {
+        for (forward in listOf(false, true)) {
+            val s = SeekTimeline(1000, 1201000, 311000, SeekTimeline.LIVE, 621000)
+            for (i in 0..8) s.signal(forward, i > 0, i * 400L)
+            assertEquals(if (forward) 621000L else 1000L, s.target)
+        }
     }
 
     @Test fun returningToOriginCancelsReload() {

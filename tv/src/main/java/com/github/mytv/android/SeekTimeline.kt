@@ -52,7 +52,7 @@ internal class SeekTimeline(
         const val REPLAY = 1
         const val LIVE = 2
         private const val MIN_STEP = 15_000L
-        private const val MAX_STEP = 30_000L
+        private const val MAX_STEP = 60_000L
         private const val RAMP_MS = 3_000L
         const val REPEAT_MS = 400L
         const val SETTLE_MS = 500L
