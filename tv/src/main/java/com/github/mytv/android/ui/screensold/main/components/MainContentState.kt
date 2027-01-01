@@ -283,6 +283,14 @@ class MainContentState(
     private var _supportPlayback by mutableStateOf(false)
     val supportPlayback get() = _supportPlayback
 
+    var bannerReady by mutableStateOf(true)
+        private set
+    private val bannerGate = object : com.github.mytv.android.BannerGate() {
+        override fun publish(ready: Boolean) {
+            bannerReady = ready
+        }
+    }
+
     private var _isTempChannelScreenVisible by mutableStateOf(false)
     var isTempChannelScreenVisible
         get() = _isTempChannelScreenVisible
@@ -529,6 +537,7 @@ class MainContentState(
         }
 
         videoPlayerState.onReady {
+            bannerGate.ready()
             hideChannelChangeBlackScreen()
         }
     }
@@ -922,6 +931,9 @@ class MainContentState(
             settingsViewModel.iptvChannelLinePlayableHostList -= currentChannelLine.url.urlHost()
         }
 
+        // Invalidate the previous tune before publishing the next channel name.
+        bannerGate.begin()
+        _tempChannelScreenHideJob?.cancel()
         _isTempChannelScreenVisible = true
         if (Configs.iptvChannelChangeBlackScreen) {
             showChannelChangeBlackScreen()
