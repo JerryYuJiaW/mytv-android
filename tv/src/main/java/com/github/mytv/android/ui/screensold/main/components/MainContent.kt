@@ -975,6 +975,7 @@ fun MainContent(
         Visibility({
             !isPortrait
                 && mainContentState.isTempChannelScreenVisible
+                    && mainContentState.bannerReady
                     && Configs.iptvChannelChangeShowInfoPanel
                     && !mainContentState.isChannelScreenVisible
                     && !mainContentState.isIptvSourceScreenVisible
@@ -985,6 +986,8 @@ fun MainContent(
                     && channelNumberSelectState.channelNumber.isEmpty()
                     && mainContentState.fusionCalibration == null
         }) {
+            // Animated exit can keep the previous content composed during a rapid retune.
+            if (!mainContentState.bannerReady) return@Visibility
             ChannelTempScreen(
                 hazeStateProvider = { hazeState },
                 channelProvider = { mainContentState.currentChannel },

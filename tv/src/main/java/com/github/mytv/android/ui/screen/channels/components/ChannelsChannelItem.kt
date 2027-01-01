@@ -418,17 +418,26 @@ fun ChannelsChannelItemLogo(
 
     // 之前嵌套 SubcomposeAsyncImage 实现 primary -> fallback 兜底，子组合会叠加。
     // 改成同一个 AsyncImage：onState 拿到 Error 时切换到 fallback URL；
-    // 占位层放在 AsyncImage 之下，成功后被覆盖，避免再多一层子组合。
+    // 加载期间只保留布局空间，避免先显示频道号再闪成台标。
     var useFallback by remember(primaryLogo) { mutableStateOf(false) }
     val activeLogo = if (useFallback) fallbackLogo else primaryLogo
     val activeModel = activeLogo?.let { if (it.startsWith("file://")) Uri.parse(it) else com.github.mytv.android.OfflineLogos.model(it) }
 
+    if (activeModel is Bitmap) {
+        Image(
+            painter = remember(activeModel) { BitmapPainter(activeModel.asImageBitmap()) },
+            contentDescription = null,
+            modifier = modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+        )
+        return
+    }
     var imageState by remember(activeLogo) {
         mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        if (imageState !is AsyncImagePainter.State.Success) {
+        if (activeModel == null || imageState is AsyncImagePainter.State.Error) {
             placeholder()
         }
         if (activeModel != null) {
