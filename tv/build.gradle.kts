@@ -155,7 +155,7 @@ android {
         create("standby") {
             dimension = "version"
             applicationIdSuffix = ".standby"
-            versionNameSuffix = "-standby9"
+            versionNameSuffix = "-standby10"
         }
 
         create("disguised") {
