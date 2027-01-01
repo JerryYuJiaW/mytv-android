@@ -5,6 +5,48 @@ import org.junit.Test
 import java.util.Calendar
 
 class SeekTimelineTest {
+    @Test fun tapsSlideAndReverseFromTheVisiblePosition() {
+        val m = SeekMotion(0.5f)
+        m.slide(0.2f, false, 100)
+        assertEquals(0.5f, m.position(100), 0f)
+        val mid = m.position(165)
+        assertTrue(mid > 0.2f && mid < 0.5f)
+        m.slide(0.6f, false, 165)
+        assertEquals(mid, m.position(165), 0f)
+        assertTrue(m.position(181) > mid)
+        assertEquals(0.6f, m.position(325), 0f)
+        assertFalse(m.running(325))
+    }
+
+    @Test fun sustainedHoldMovesEveryFrameAcrossRepeatBoundaries() {
+        val m = SeekMotion(1f)
+        var last = 1f
+        for (i in 0..6) {
+            val time = i * 448L
+            val old = m.position(time)
+            m.slide(1f - (i + 1) * 0.1f, true, time)
+            assertEquals(old, m.position(time), 0f)
+            for (frame in 1..28) {
+                val x = m.position(time + frame * 16L)
+                assertTrue(x < last && last - x < 0.005f)
+                last = x
+            }
+        }
+    }
+
+    @Test fun releaseFinishesBeforeCommitWithoutOvershoot() {
+        val m = SeekMotion(0.25f)
+        m.slide(1f, true, 10)
+        val before = m.position(95)
+        m.release(95)
+        assertEquals(before, m.position(95), 0f)
+        assertTrue(m.position(145) in before..1f)
+        assertEquals(1f, m.position(215), 0f)
+        assertFalse(m.running(215))
+        m.slide(1f, true, 300)
+        assertFalse(m.running(300))
+    }
+
     private fun live() = SeekTimeline(0, 172800000, 172800000, SeekTimeline.LIVE)
 
     @Test fun singleAndRepeatedTaps() {

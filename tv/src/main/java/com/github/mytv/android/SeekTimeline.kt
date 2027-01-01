@@ -5,6 +5,40 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+/** Visual progress only. Redrawing or reversing a slide never issues a seek. */
+internal class SeekMotion(origin: Float) {
+    private var from = origin
+    private var to = origin
+    private var started = 0L
+    private var duration = 0L
+    private var holding = false
+
+    fun position(now: Long): Float {
+        if (!running(now)) return to
+        val t = (now - started).coerceAtLeast(0L).toFloat() / duration
+        val progress = if (holding) t else t * (2f - t)
+        return from + (to - from) * progress
+    }
+
+    fun running(now: Long) = from != to && now < started + duration
+
+    fun slide(target: Float, held: Boolean, now: Long) {
+        from = position(now)
+        to = target
+        started = now
+        holding = held
+        // Overlap the next 400 ms step to absorb jitter in the remote's repeat interval.
+        duration = if (held) SeekTimeline.SETTLE_MS - 20L else 160L
+    }
+
+    fun release(now: Long) {
+        if (!holding || !running(now)) return
+        val remaining = started + duration - now
+        slide(to, false, now)
+        duration = minOf(remaining, 120L)
+    }
+}
+
 /** One sequence of remote key events. All positions and timestamps are in milliseconds. */
 internal class SeekTimeline(
     val start: Long,

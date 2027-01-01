@@ -27,10 +27,12 @@ internal object KeySeekPreview {
     private var pending: SeekTimeline? = null
     private var host: SeekHost? = null
     private var key = KeyEvent.KEYCODE_UNKNOWN
+    private var holding = false
     private var lastSignal = 0L
 
     @JvmStatic fun onKey(event: KeyEvent) {
         val code = event.keyCode
+        holding = event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             key = code
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_CENTER ||
@@ -43,6 +45,7 @@ internal object KeySeekPreview {
         } else if (event.action == KeyEvent.ACTION_UP || event.repeatCount == 0) {
             handler.removeCallbacks(settle)
             lastSignal = SystemClock.uptimeMillis()
+            if (event.action == KeyEvent.ACTION_UP) hud?.release(lastSignal)
             handler.postDelayed(settle, SeekTimeline.SETTLE_MS)
         } else if (event.repeatCount > 0 &&
             (code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND)) {
@@ -123,7 +126,7 @@ internal object KeySeekPreview {
             root.addView(it, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             hud = it
         }
-        panel.update(timeline)
+        panel.update(timeline, holding || repeat, lastSignal)
     }
 }
 
@@ -140,7 +143,13 @@ private class SeekHud(owner: Activity) : View(owner) {
     private var origin = ""
     private var delta = ""
 
-    fun update(t: SeekTimeline) {
+    private var motion = SeekMotion(0f)
+
+    fun release(now: Long) = motion.release(now)
+
+    fun update(t: SeekTimeline, held: Boolean, now: Long) {
+        if (timeline !== t) motion = SeekMotion(t.fraction(t.origin))
+        motion.slide(t.fraction(t.target), held, now)
         timeline = t
         startLabel = t.label(t.left)
         endLabel = if (t.end == Long.MAX_VALUE) "" else t.label(t.right)
@@ -173,7 +182,8 @@ private class SeekHud(owner: Activity) : View(owner) {
         label(origin, -426f, -78f, 20f, muted, Paint.Align.LEFT)
         label(cursor, 0f, -76f, 31f, -1, Paint.Align.CENTER)
         label(delta, 426f, -78f, 21f, accent, Paint.Align.RIGHT)
-        val x = -426f + t.fraction(t.target) * 852f
+        val now = SystemClock.uptimeMillis()
+        val x = -426f + motion.position(now) * 852f
         val from = -426f + t.fraction(t.origin) * 852f
         paint.color = 0xFF303C4D.toInt()
         canvas.drawRoundRect(-426f, -55f, 426f, -49f, 3f, 3f, paint)
@@ -190,5 +200,6 @@ private class SeekHud(owner: Activity) : View(owner) {
         label(startLabel, -426f, -17f, 17f, muted, Paint.Align.LEFT)
         label(endLabel, 426f, -17f, 17f, muted, Paint.Align.RIGHT)
         canvas.restore()
+        if (motion.running(now)) postInvalidateOnAnimation()
     }
 }
