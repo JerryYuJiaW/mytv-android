@@ -190,6 +190,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        KeySeekPreview.onKey(event)
         val isSeekKey = event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ||
             event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
 
@@ -301,6 +302,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        KeySeekPreview.attach(this)
         // 语音 SINGLE_TOP 会先 onPause 再立刻 onResume：取消尚未执行的启动，
         // 避免 startForegroundService 后 5 秒内没 startForeground 被系统杀掉。
         mainHandler.removeCallbacks(startBackgroundPlayTask)
@@ -324,6 +326,7 @@ class PlayerActivity : AppCompatActivity() {
      * 延后到当前消息队列排空后再判断窗口是否仍无焦点，真正离开前台才启动。
      */
     override fun onPause() {
+        KeySeekPreview.detach(this)
         super.onPause()
         if (!isFinishing && Configs.appBackgroundPlayEnable && BackgroundPlayBridge.isPlaying) {
             mainHandler.removeCallbacks(startBackgroundPlayTask)

@@ -54,7 +54,6 @@ import android.view.KeyEvent
 import androidx.compose.runtime.remember
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
-import com.github.mytv.core.designsystem.Icon.Filled
 import com.github.mytv.core.data.utils.Constants
 import com.github.mytv.core.data.utils.Globals
 import com.github.mytv.core.data.utils.Logger
@@ -155,7 +154,9 @@ import com.github.mytv.android.ui.utils.rememberPaneLayoutState
 import com.github.mytv.android.X5CorePreLoadService
 import com.github.mytv.android.R
 import java.util.TimeZone
-import kotlin.math.abs
+import com.github.mytv.android.KeySeekPreview
+import com.github.mytv.android.SeekHost
+import com.github.mytv.android.SeekTimeline
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -569,21 +570,14 @@ fun MainContent(
         {
             val action = Configs.keyDownEventLongSelect
             if (action == KeyDownAction.SeekForward || action == KeyDownAction.SeekBackward) {
-                getKeyDownEvent(action, settingsViewModel, mainContentState, isLoading, showSeekFeedback = false)
+                getKeyDownEvent(action, settingsViewModel, mainContentState, isLoading, repeatSeek = true)
             }
         }
 
-    val longPressSeekTracker = remember { LongPressSeekTracker() }
-    // 长按/连按方向键快进快退：固定 1 分钟步进，提示显示本次长按累计的位移
     fun handleLongPressSeek(actionEvent: KeyDownAction, isPressStart: Boolean) {
-        if (!actionEvent.isSeekAction()) return
-        val stepMs = if (actionEvent == KeyDownAction.SeekForward) {
-            KEY_LONG_PRESS_SEEK_STEP_MS
-        } else {
-            -KEY_LONG_PRESS_SEEK_STEP_MS
+        if (actionEvent.isSeekAction()) {
+            previewKeySeek(mainContentState, actionEvent == KeyDownAction.SeekForward, repeat = !isPressStart)
         }
-        showLongPressSeekFeedback(longPressSeekTracker.step(stepMs, isPressStart))
-        seekByKey(mainContentState, stepMs)
     }
 
     // 播放页的按键处理都挂在根节点 popupable 焦点之后，进入时必须让它拿到焦点。
@@ -1795,37 +1789,52 @@ private fun preInitX5Core(context: Context) { // Accept context as a parameter
     X5CorePreLoadService.enqueueWork(context, intent)
 }
 
-private const val KEY_SEEK_STEP_MS = 10_000L
-
-/** 长按/连按快进快退的步长 */
-private const val KEY_LONG_PRESS_SEEK_STEP_MS = 60_000L
-
 private fun KeyDownAction.isSeekAction(): Boolean =
     this == KeyDownAction.SeekForward || this == KeyDownAction.SeekBackward
 
-/** 累计同一次长按产生的快进/快退位移，下一次长按（[isPressStart]）重新计数。 */
-private class LongPressSeekTracker {
-    private var accumulatedMs = 0L
+private fun previewKeySeek(state: MainContentState, forward: Boolean, repeat: Boolean) {
+    val player = state.videoPlayerState
+    if (player.componentNotReady != null) return
+    val reload = Configs.videoPlayerSeekToMode == VideoPlayerSeekToMode.RELOAD_URL && state.supportPlayback
+    if (reload) state.ensurePlaybackProgrammeForSeek()
+    val playback = state.currentPlaybackEpgProgramme
+    val channel = state.currentChannel
+    val line = state.currentChannelLineIdx
+    val anchor = state.videoPlayerStartPosOnReloadMode
+    val sink = object : SeekHost {
+        override fun valid() =
+            state.currentChannel === channel && state.currentChannelLineIdx == line &&
+                state.currentPlaybackEpgProgramme === playback && state.videoPlayerStartPosOnReloadMode == anchor
 
-    fun step(stepMs: Long, isPressStart: Boolean): Long {
-        accumulatedMs = if (isPressStart) stepMs else accumulatedMs + stepMs
-        return accumulatedMs
+        override fun apply(target: Long, end: Long, live: Boolean) {
+            if (!reload || playback == null) player.seekTo(target)
+            else if (live) state.changeCurrentChannel(channel, line)
+            else state.changeCurrentChannel(
+                channel, line, playback.copy(startAt = target, endAt = end),
+                isReplacePlaybackEpgProgramme = false,
+            )
+        }
     }
-}
-
-/** 长按快进/快退的提示显示本次长按累计的位移（步长固定为整分钟）。 */
-private fun showLongPressSeekFeedback(accumulatedMs: Long) {
-    val isForward = accumulatedMs >= 0
-    Snackbar.show(
-        text = Globals.context.getString(
-            if (isForward) R.string.ui_keydown_seek_forward_feedback_minutes
-            else R.string.ui_keydown_seek_backward_feedback_minutes,
-            abs(accumulatedMs) / 60_000L,
-        ),
-        leadingIcon = if (isForward) Filled.KeyboardDoubleArrowRightRes else Filled.KeyboardDoubleArrowLeftRes,
-        isCompact = true,
-        id = "seek_feedback",
-    )
+    if (reload && playback != null) {
+        val now = System.currentTimeMillis()
+        val current = reloadPlaybackControllerPosition(
+            playback.startAt, playback.isVirtual, anchor, player.currentPosition,
+            player.isPlaying, -1L, -1L, now, state.videoPlayerEpochAnchorMs,
+        )
+        val programme = if (playback.isVirtual) state.programmeAtPosition(current) else playback
+        if (programme == null || programme.isVirtual || programme.endAt <= programme.startAt) {
+            KeySeekPreview.missingProgramme(repeat)
+            return
+        }
+        KeySeekPreview.step(
+            sink, programme.startAt, programme.endAt, current,
+            if (now in programme.startAt until programme.endAt) SeekTimeline.LIVE else SeekTimeline.REPLAY,
+            forward, repeat, now,
+        )
+    } else {
+        val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        KeySeekPreview.step(sink, 0L, end, player.currentPosition, SeekTimeline.MEDIA, forward, repeat, end)
+    }
 }
 
 private fun seekByKey(mainContentState: MainContentState, deltaMs: Long): Boolean {
@@ -1885,7 +1894,7 @@ private fun getKeyDownEvent(
     settingsViewModel: SettingsViewModel,
     mainContentState: MainContentState,
     isLoading: Boolean,
-    showSeekFeedback: Boolean = true,
+    repeatSeek: Boolean = false,
 ) {
     when (actionEvent) {
         KeyDownAction.ChangeCurrentChannelToNext -> {
@@ -1906,28 +1915,8 @@ private fun getKeyDownEvent(
         KeyDownAction.ToEpgScreen -> { mainContentState.isEpgScreenVisible = true }
         KeyDownAction.ToChannelLineScreen -> { mainContentState.isChannelLineScreenVisible = true }
         KeyDownAction.ToVideoPlayerControllerScreen -> { mainContentState.isVideoPlayerControllerScreenVisible = true }
-        KeyDownAction.SeekForward -> {
-            if (showSeekFeedback) {
-                Snackbar.show(
-                    text = Globals.context.getString(R.string.ui_keydown_seek_forward_feedback),
-                    leadingIcon = Filled.KeyboardDoubleArrowRightRes,
-                    isCompact = true,
-                    id = "seek_feedback",
-                )
-            }
-            seekByKey(mainContentState, KEY_SEEK_STEP_MS)
-        }
-        KeyDownAction.SeekBackward -> {
-            if (showSeekFeedback) {
-                Snackbar.show(
-                    text = Globals.context.getString(R.string.ui_keydown_seek_backward_feedback),
-                    leadingIcon = Filled.KeyboardDoubleArrowLeftRes,
-                    isCompact = true,
-                    id = "seek_feedback",
-                )
-            }
-            seekByKey(mainContentState, -KEY_SEEK_STEP_MS)
-        }
+        KeyDownAction.SeekForward, KeyDownAction.SeekBackward ->
+            previewKeySeek(mainContentState, actionEvent == KeyDownAction.SeekForward, repeatSeek)
         // 亮度/音量由 dispatchControlAction 转交滑动状态步进（屏上提示同一款），走不到这里
         KeyDownAction.BrightnessUp, KeyDownAction.BrightnessDown,
         KeyDownAction.VolumeUp, KeyDownAction.VolumeDown,

@@ -252,6 +252,13 @@ class MainContentState(
             return resolveGuidePlaybackProgramme(playback, reloadStartAt, programmes)
         }
 
+    // A time-shifted stream can cross a programme boundary after its last URL reload.
+    fun programmeAtPosition(position: Long): EpgProgramme? {
+        val programmes = epgListProvider()
+            .match(_currentChannel, Configs.epgSourceFollowIptv)?.programmeList.orEmpty()
+        return resolveGuidePlaybackProgramme(null, position, programmes)
+    }
+
     private var lastProcessedLine: ChannelLine? = null
 
     /** 停滞自动重载计数与时间戳（见 [INTERRUPT_RELOAD_WINDOW_MS] / [MAX_INTERRUPT_RELOADS]） */
